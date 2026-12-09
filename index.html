@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous Warehouse 2D/3D Simulation &amp; Management System</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Login Modal -->
+  <div id="login-screen" class="login-overlay">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-dot"></span>
+        <h2>Autonomous Warehouse System</h2>
+      </div>
+      <p class="login-sub">2D/3D Simulation &amp; Fleet Management System</p>
+      <form id="login-form">
+        <label>Username
+          <input type="text" id="login-user" placeholder="admin or operator" required />
+        </label>
+        <label>Password
+          <input type="password" id="login-pass" placeholder="admin123 or op123" required />
+        </label>
+        <div id="login-error" class="login-error"></div>
+        <button type="submit" class="btn btn-accent">Login</button>
+      </form>
+      <div class="login-quick-btns">
+        <button id="btn-quick-admin" class="btn btn-secondary">Admin (Full Access)</button>
+        <button id="btn-quick-op" class="btn btn-secondary">Operator</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>AUTONOMOUS WAREHOUSE</h1>
+          <span class="subtitle">24×16 Grid • 0.5s Tick • BFS + Look-Ahead</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-page="page-map">Map &amp; Dispatch</button>
+        <button class="nav-tab" data-page="page-dashboard">Dashboard &amp; Charts</button>
+        <button class="nav-tab" data-page="page-manage">Robots &amp; Packages</button>
+        <button class="nav-tab" data-page="page-history">History &amp; Log</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="view-toggle">
+          <button id="btn-view-3d" class="btn-sm active">3D View</button>
+          <button id="btn-view-2d" class="btn-sm">2D Grid</button>
+        </div>
+        <span id="user-badge" class="role-badge">ADMIN</span>
+        <button id="btn-logout" class="btn btn-secondary btn-xs">Logout</button>
+      </div>
+    </header>
+
+    <!-- PAGE 1: Map & 10-Row Dispatch -->
+    <main id="page-map" class="page active">
+      <div class="map-workspace">
+        <!-- Left/Center Viewport (3D or 2D) -->
+        <div class="viewport-area">
+          <div class="viewport-toolbar">
+            <div class="toolbar-group">
+              <button id="btn-play-pause" class="btn btn-primary btn-xs">Pause</button>
+              <button class="btn-sm active" data-speed="1">1x</button>
+              <button class="btn-sm" data-speed="2">2x</button>
+              <button class="btn-sm" data-speed="4">4x</button>
+            </div>
+            <div class="toolbar-group">
+              <label class="inline-label">Drop Points:
+                <select id="sel-drop-count" class="select-xs">
+                  <option value="1">1</option><option value="2">2</option>
+                  <option value="3">3</option><option value="4" selected>4</option>
+                  <option value="5">5</option><option value="6">6</option>
+                  <option value="7">7</option><option value="8">8</option>
+                </select>
+              </label>
+              <label class="inline-label">
+                <input type="checkbox" id="chk-auto-mode" /> Auto Mode
+              </label>
+              <label class="inline-label" id="wrap-manual-mode">
+                <input type="checkbox" id="chk-manual-mode" /> Manual Mode
+              </label>
+              <label class="inline-label">
+                <input type="checkbox" id="chk-paths" checked /> Paths
+              </label>
+            </div>
+            <div class="toolbar-group kpi-inline">
+              <span>Done: <strong id="mini-done" class="accent-cyan">0</strong></span>
+              <span>Yields: <strong id="mini-yields" class="accent-amber">0</strong></span>
+              <span>Collisions: <strong id="mini-collisions" class="accent-green">0</strong></span>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <div id="canvas-3d" class="canvas-layer"></div>
+            <canvas id="canvas-2d" width="960" height="640" class="canvas-layer hidden"></canvas>
+            <div id="manual-hint" class="manual-hint hidden">
+              Manual Mode: Click a robot, then click any walkable square to move it using BFS.
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: 10-Row Dispatch Screen -->
+        <aside class="dispatch-panel">
+          <div class="dispatch-header">
+            <h2>10-Robot Dispatch Screen</h2>
+            <div class="dispatch-actions">
+              <button id="btn-autofill" class="btn btn-secondary btn-xs">Auto-Fill</button>
+              <button id="btn-send-orders" class="btn btn-primary btn-xs">Send Orders</button>
+              <button id="btn-full-demo" class="btn btn-accent btn-xs">Run All</button>
+            </div>
+            <label class="same-dest-row">
+              <span>Same destination for all:</span>
+              <select id="sel-same-dest" class="select-xs"></select>
+            </label>
+          </div>
+
+          <div id="dispatch-rows" class="dispatch-rows"></div>
+          <div id="dispatch-msg" class="dispatch-msg">Select boxes &amp; destinations, then click Send Orders or Run All.</div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- PAGE 2: Dashboard & Analytics Charts -->
+    <section id="page-dashboard" class="page">
+      <div class="dash-grid">
+        <div class="dash-kpis">
+          <div class="dash-card"><span>Total Robots</span><strong id="d-robots">10</strong></div>
+          <div class="dash-card"><span>Packages</span><strong id="d-pkgs">12</strong></div>
+          <div class="dash-card"><span>Pending Tasks</span><strong id="d-pending">0</strong></div>
+          <div class="dash-card"><span>Running Tasks</span><strong id="d-running" class="accent-cyan">0</strong></div>
+          <div class="dash-card"><span>Completed</span><strong id="d-done" class="accent-green">0</strong></div>
+          <div class="dash-card"><span>Collisions</span><strong id="d-collisions" class="accent-green">0</strong></div>
+        </div>
+
+        <div class="dash-two-col">
+          <div class="panel-box">
+            <h3>Robot Fleet Status &amp; Battery (H1–H10)</h3>
+            <div id="dash-robot-bars" class="robot-bars"></div>
+          </div>
+          <div class="panel-box">
+            <h3>Tasks Completed per Robot</h3>
+            <canvas id="chart-tasks" height="210"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: Robots & Packages Management -->
+    <section id="page-manage" class="page">
+      <div class="dash-two-col">
+        <div class="panel-box">
+          <h3>Robots (H1–H10)</h3>
+          <div id="manage-robots-list" class="table-wrap"></div>
+        </div>
+        <div class="panel-box">
+          <h3>Packages (12 Boxes)</h3>
+          <div id="manage-pkgs-list" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 4: Task History & Activity Log -->
+    <section id="page-history" class="page">
+      <div class="dash-two-col">
+        <div class="panel-box">
+          <div class="panel-head">
+            <h3>Task History</h3>
+            <select id="sel-hist-filter" class="select-xs">
+              <option value="all">All Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="running">Running</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+          <div id="history-table" class="table-wrap"></div>
+        </div>
+        <div class="panel-box" id="activity-log-box">
+          <h3>Activity Log (Admin)</h3>
+          <div id="activity-log-list" class="log-list"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
